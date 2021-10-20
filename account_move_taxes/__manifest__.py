@@ -15,8 +15,6 @@
             ],
     'data': [
             'views/account_view.xml',
-            #'views/account_move_taxes_templates.xml'
-            ],
-    #'qweb': ['static/src/xml/*.xml'],
+    ],
     'installable': True,
 }

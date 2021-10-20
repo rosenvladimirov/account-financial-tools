@@ -1,0 +1,461 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+  <record model="ir.ui.view" id="account_asset_view_form">
+    <field name="name">account.asset.form</field>
+    <field name="model">account.asset</field>
+    <field name="arch" type="xml">
+      <form string="Asset">
+        <header>
+          <button name="validate" string="Confirm Asset" type="object" class="oe_highlight"
+                  attrs="{'invisible': ['|', ('state', '!=', 'draft'), ('type', '=', 'view')]}"/>
+          <button name="set_to_draft" states="open,close"
+                  string="Set to Draft" type="object" groups="account.group_account_manager"/>
+          <button name="remove" string="Remove" type="object" groups="account.group_account_manager"
+                  attrs="{'invisible':['|', ('method_time', '!=', 'year'), ('state', 'not in', ['open', 'close'])]}"
+                  help="Asset removal."/>
+          <field name="state" widget="statusbar" statusbar_visible="draft,open,close,removed"
+                 attrs="{'invisible': [('type', '=', 'view')]}"/>
+        </header>
+        <sheet>
+          <div class="oe_button_box" name="button_box">
+            <button name="toggle_to_sell" type="object"
+                class="oe_stat_button"
+                icon="fa fa-usd"
+                style="background-color: #dc3545 !important; color: #fff !important;" attrs="{'invisible': [('type', '=', 'view'), ('state', 'in', ['draft', 'close', 'removed'])]}">
+                <field name="to_sell" widget="boolean_button"
+                    options='{"terminology": {"string_true": "Selling", "hover_true": "Depreciation", "string_false": "Depreciation", "hover_false": "Selling"}}'/>
+            </button>
+            <button name="toggle_active" type="object"
+                class="oe_stat_button" icon="fa-archive">
+                <field name="active" widget="boolean_button"
+                       options='{"terminology": "archive"}'/>
+            </button>
+            <button name="open_entries"
+                string="Journal Entries"
+                type="object"
+                class="oe_stat_button"
+                icon="fa-usd"
+                attrs="{'invisible': [('type', '=', 'view')]}"/>
+          </div>
+          <div class="oe_title">
+            <label for="name" class="oe_edit_only"/>
+            <h1>
+              <field name="name" class="oe_inline"/>
+            </h1>
+            <label for="product_id" class="oe_edit_only" attrs="{'required': [('type', '=', 'normal')]}"/>
+            <h2>
+              <field name="product_id" class="oe_inline"/>
+            </h2>
+            <label for="categ_id" class="oe_edit_only"/>
+            <h2>
+              <field name="categ_id" readonly="1"  class="oe_inline"/>
+            </h2>
+          </div>
+          <group name="info">
+            <group name="base">
+              <field name="code"/>
+              <field name="parent_id"/>
+              <field name="move_line_check" invisible="1"/>
+              <field name="type_assets" invisible="1"/>
+            </group>
+            <group name="company">
+              <field name="type"/>
+              <field name="company_id" widget="selection" groups="base.group_multi_company"/>
+              <field name="company_currency_id" groups="base.group_multi_currency" invisible="1"/>
+            </group>
+            <group name="pickings">
+              <field name="has_purchase_line_ids" invisible="1"/>
+              <field name="purchase_line_ids" widget="many2many_tags" options="{'open_view': True}" attrs="{'invisible': ['|', ('type', '=', 'view'), ('has_purchase_line_ids', '=', False)]}"/>
+              <field name="other_move_line_id" domain="[('product_id', '=', product_id), ('move_id.purchase_line_id', '=', False)]" attrs="{'invisible': ['|', ('type', '=', 'view'), ('has_purchase_line_ids', '!=', False)]}"/>
+              <field name="move_line_id" domain="[('product_id', '=', product_id), ('move_id.purchase_line_id', 'in', purchase_line_ids)]"  attrs="{'invisible': ['|', ('type', '=', 'view'), ('has_purchase_line_ids', '=', False)]}"/>
+            </group>
+            <group name="product">
+              <field name="lot_id" domain="[('product_id', '=', product_id)]" groups="stock.group_production_lot" context="{'default_product_id': product_id}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="location_ids" widget="many2many_tags" groups="stock.group_production_lot" context="{'default_product_id': product_id}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="lot_qty" groups="stock.group_production_lot" context="{'default_product_id': product_id}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="product_asset_ids" widget="many2many_tags" attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="maintenance_asset_ids" widget="many2many_tags" attrs="{'invisible': [('type', '=', 'view')]}"/>
+            </group>
+          </group>
+          <group name="depreciation">
+            <group string="Accounted">
+              <field name="depreciation_base" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="value_begin_depreciated" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="value_depreciated" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="fy_value_depreciated" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="value_residual" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="froze_depreciation" widget="monetary" options="{'currency_field': 'currency_id'}"
+                     attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+            </group>
+            <group string="Taxed">
+              <field name="depreciation_base" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="tax_value_begin_depreciated" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="tax_value_depreciated" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="tax_fy_value_depreciated" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="tax_value_residual" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                     attrs="{'invisible': [('type', '=', 'view')]}"/>
+              <field name="tax_froze_depreciation" widget="monetary" options="{'currency_field': 'currency_id'}"
+                     attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+            </group>
+          </group>
+          <separator string="Other Information" colspan="4" attrs="{'invisible': [('type', '=', 'normal')]}"/>
+          <field name="child_ids" nolabel="1" colspan="4" attrs="{'invisible': [('type', '=', 'normal')]}" context="{'default_parent_id': active_id}"/>
+          <notebook colspan="4" attrs="{'invisible': [('type', '=', 'view')]}">
+            <page name="general" string="General">
+              <group colspan="4" col="4">
+                <group>
+                  <field name="diff_purchase_value" invisible="1"/>
+                  <field name="standard_price" attrs="{'invisible': [('diff_purchase_value', '=', 0)]}" style="color: red;" readonly="1"/>
+                  <field name="purchase_value" widget="monetary" options="{'currency_field': 'currency_id'}"
+                         attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+                  <field name="date_buy"
+                         attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('type', '=', 'normal')]}"/>
+                  <field name="date_start"
+                         attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('type', '=', 'normal')]}"/>
+                </group>
+                <group>
+                  <field name="salvage_value" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                         attrs="{'readonly': ['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+                  <field name="fiscal_correction_value" widget="monetary" options="{'currency_field': 'company_currency_id'}"
+                         attrs="{'readonly': ['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+                  <field name="date_remove"/>
+                  <field name="force_include"/>
+                </group>
+                <group>
+                  <field name="froze_depreciation" widget="monetary" options="{'currency_field': 'currency_id'}"
+                         attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+                  <field name="froze_date" attrs="{'readonly':[('move_line_check', '=', True)]}"/>
+                  <field name="froze_period" attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+                </group>
+                <group>
+                  <field name="tax_froze_depreciation" widget="monetary" options="{'currency_field': 'currency_id'}"
+                         attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>
+<!--                  <field name="tax_froze_period" attrs="{'readonly':['|', ('move_line_check', '=', True), ('state', '!=', 'draft')]}"/>-->
+                </group>
+              </group>
+              <separator string="Other Information" colspan="4"/>
+              <group colspan="4" col="4">
+                <field name="profile_id" attrs="{'required': [('type', '=', 'normal')]}" context="{'default_company_id': company_id}" domain="[('company_id', '=', company_id)]"/>
+                <field name="category_id" attrs="{'required': [('type', '=', 'normal')]}" context="{'default_company_id': company_id}" domain="[('company_id', '=', company_id)]"/>
+                <field name="tax_profile_id" attrs="{'required': [('type', '=', 'normal')]}" context="{'default_company_id': company_id}" domain="[('company_id', '=', company_id)]"/>
+                <field name="partner_id"/>
+                <field name="account_analytic_id" groups="analytic.group_analytic_accounting" context="{'default_company_id': company_id}" domain="[('company_id', '=', company_id)]"/>
+              </group>
+              <group colspan="4">
+                <group>
+                  <separator string="Depreciation Dates" colspan="2"/>
+                  <field name="method_tax_time" readonly="1" groups="base.group_no_one"/>
+                  <field name="fiscal_method_percentage" readonly="1" groups="base.group_no_one"/>
+                  <field name="method_time"/>
+                  <field name="method_number"
+                         attrs="{'invisible': [('method_time', '=', 'end')], 'required': [('method_time', 'in', ['number', 'month', 'year'])]}"/>
+                  <field name="method_period"
+                         attrs="{'invisible': [('method_time', '=', 'month')]}"/>
+                  <field name="method_end"
+                         attrs="{'required': [('method_time', '=', 'end')], 'invisible': [('method_time', 'in', ['number', 'month', 'year'])]}"/>
+                </group>
+                <group>
+                  <separator string="Depreciation Method" colspan="2"/>
+                  <field name="method"/>
+                  <field name="method_progress_factor"
+                         attrs="{'invisible': [('method', 'in', ['linear', 'linear-limit'])], 'required': [('method', 'in', ['degressive', 'degr-linear', 'degr-limit'])]}"/>
+                  <field name="prorata" attrs="{'readonly': [('method_time', 'not in', ['month', 'year'])]}"/>
+                </group>
+              </group>
+            </page>
+            <page name="board" string="Depreciation Board">
+              <div>
+                <button type="object" name="compute_depreciation_board"
+                        string=" Compute" icon="fa-gears"
+                        attrs="{'invisible': [('state', 'in', ['close', 'removed']), ('force_include', '=', False)]}"/>
+                <button type="object" name="unlink_move"
+                        string="Delete Moves" icon="fa-times" confirm="Are you sure ?" groups="account.group_account_manager"
+                        attrs="{'invisible': [('state', 'in', ['close', 'removed'])]}"/>
+              </div>
+              <field name="depreciation_line_ids" mode="tree" options="{'reload_on_button': true}">
+                <tree string="Asset Lines" decoration-info="(move_check == False) and (init_entry == False)" create="false">
+                  <field name="type"/>
+                  <field name="line_date"/>
+                  <field name="depreciated_value" readonly="1"/>
+                  <field name="amount"/>
+                  <field name="remaining_value" readonly="1"/>
+                  <field name="init_entry" string="Init"/>
+                  <field name="move_check"/>
+                  <field name="sleep_period"/>
+                  <field name="parent_state" invisible="1"/>
+                  <button name="create_move" icon="fa-cog" string="Create Move" type="object"
+                          attrs="{'invisible': ['|', '|', '|', ('init_entry', '=', True), ('move_check', '!=', False), ('parent_state', '!=', 'open'), ('sleep_period', '=', True)]}"/>
+                  <button name="open_move" icon="fa-folder-open-o" string="View Move" type="object"
+                          attrs="{'invisible': [('move_check', '!=', True)]}"/>
+                  <button name="unlink_move" icon="fa-times"
+                          string="Delete Move" type="object" confirm="Are you sure ?" groups="account.group_account_manager"
+                          attrs="{'invisible': [('move_check', '!=', True)]}"/>
+                </tree>
+                <form string="Asset Line">
+                  <group>
+                    <group>
+                      <field name="parent_state" invisible="1"/>
+                      <field name="depreciation_base" invisible="1"/>
+                      <field name="depreciation_restatement_base" invisible="1"/>
+                      <field name="type"/>
+                      <field name="name"/>
+                      <field name="amount" attrs="{'readonly': [('move_check', '=', True)]}"/>
+                      <field name="init_entry" attrs="{'readonly': ['|', ('move_check', '=', True), ('type', '=', 'create')]}"/>
+                      <field name="move_id"/>
+                      <field name="move_check"/>
+                      <field name="sleep_period"/>
+                    </group>
+                    <group>
+                      <field name="line_date" attrs="{'readonly': [('move_check', '=', True)]}"/>
+                      <field name="depreciated_value" readonly="1"/>
+                      <field name="depreciation_restatement_value" invisible="1"/>
+                      <field name="remaining_value" readonly="1"/>
+                    </group>
+                  </group>
+                </form>
+              </field>
+            </page>
+            <page name="tax_board" string="TAX Depreciation Board">
+              <div>
+                <button type="object" name="compute_depreciation_board"
+                        string=" Compute" icon="fa-gears"
+                        attrs="{'invisible': [('state', 'in', ['close', 'removed']), ('force_include', '=', False)]}" context="{'bg_asset_line': True}"/>
+                <button type="object" name="unlink_move"
+                        string="Delete Moves" icon="fa-times" confirm="Are you sure ?" groups="account.group_account_manager"
+                        attrs="{'invisible': [('state', 'in', ['close', 'removed'])]}" context="{'bg_asset_line': True}"/>
+              </div>
+              <field name="depreciation_bg_line_ids" mode="tree" options="{'reload_on_button': true}">
+                <tree string="Asset Lines" decoration-info="(init_entry == False)" create="false">
+                  <field name="type"/>
+                  <field name="line_date"/>
+                  <field name="depreciated_value" readonly="1"/>
+                  <field name="amount"/>
+                  <field name="remaining_value" readonly="1"/>
+                  <field name="init_entry" string="Init"/>
+                  <field name="sleep_period"/>
+                  <field name="parent_state" invisible="1"/>
+                </tree>
+                <form string="Asset Line">
+                  <group>
+                    <group>
+                      <field name="parent_state" invisible="1"/>
+                      <field name="depreciation_base" invisible="1"/>
+                      <field name="type"/>
+                      <field name="name"/>
+                      <field name="amount"/>
+                      <field name="init_entry" attrs="{'readonly': [('type', '=', 'create')]}"/>
+                      <field name="sleep_period"/>
+                    </group>
+                    <group>
+                      <field name="line_date"/>
+                      <field name="depreciated_value" readonly="1"/>
+                      <field name="remaining_value" readonly="1"/>
+                    </group>
+                  </group>
+                </form>
+              </field>
+            </page>
+            <page name="sleep_board" string="Sleep periods">
+              <field name="sleep_period_line_ids" mode="tree" options="{'reload_on_button': true}" context="{'default_asset_id': active_id}">
+                <tree string="Sleep periods">
+                  <field name="name"/>
+                  <field name="asset_id" invisible="1"/>
+                  <field name="line_start_date"/>
+                  <field name="line_end_date"/>
+                  <field name="line_days"/>
+                  <field name="line_mounts"/>
+                  <field name="line_fiscal_breaks"/>
+                  <field name="parent_state" invisible="1"/>
+                </tree>
+                <form string="Sleep period">
+                  <group>
+                    <group>
+                      <field name="name" readonly="0"/>
+                      <field name="line_days"/>
+                      <field name="line_mounts"/>
+                      <field name="line_fiscal_breaks"/>
+                      <field name="asset_id" invisible="1"/>
+                      <field name="parent_state" invisible="1"/>
+                    </group>
+                    <group>
+                      <field name="line_start_date" readonly="0"/>
+                      <field name="line_end_date" readonly="0"/>
+                    </group>
+                    <field name="note" nolabel="1" colspan="4" readonly="0"/>
+                  </group>
+                </form>
+              </field>
+            </page>
+            <page name="restatement_board" string="Restatement Board">
+              <field name="depreciation_restatement_line_ids" mode="tree" options="{'reload_on_button': true}">
+                <tree string="Asset Lines" decoration-info="(move_check == False)" create="false">
+                  <field name="type"/>
+                  <field name="line_date"/>
+                  <field name="depreciation_base" readonly="1"/>
+                  <field name="depreciated_value" readonly="1"/>
+                  <field name="move_check"/>
+                  <field name="parent_state" invisible="1"/>
+                  <button name="create_move" icon="fa-cog" string="Create Move" type="object"
+                          attrs="{'invisible': ['|', ('move_check', '!=', False), ('parent_state', '!=', 'open')]}"/>
+                  <button name="open_move" icon="fa-folder-open-o" string="View Move" type="object"
+                          attrs="{'invisible': [('move_check', '!=', True)]}"/>
+                  <button name="unlink_move" icon="fa-times"
+                          string="Delete Move" type="object" confirm="Are you sure ?" groups="account.group_account_manager"
+                          attrs="{'invisible': [('move_check', '!=', True)]}"/>
+                </tree>
+                <form string="Restatement Line">
+                  <group>
+                    <group>
+                      <field name="parent_state" invisible="1"/>
+                      <field name="depreciation_base" readonly="1"/>
+                      <field name="type"/>
+                      <field name="name"/>
+                      <field name="move_id"/>
+                      <field name="move_check"/>
+                    </group>
+                    <group>
+                      <field name="line_date" attrs="{'readonly': [('move_check', '=', True)]}"/>
+                      <field name="depreciated_value" readonly="1"/>
+                    </group>
+                  </group>
+                </form>
+              </field>
+            </page>
+            <page name="history" string="History">
+              <field name="account_move_line_ids" readonly="1">
+                <tree string="Journal Items">
+                  <field name="move_id"/>
+                  <field name="journal_id"/>
+                  <field name="date"/>
+                  <field name="ref"/>
+                  <field name="partner_id"/>
+                  <field name="account_id"/>
+                  <field name="debit" sum="Total Debit"/>
+                  <field name="credit" sum="Total Credit"/>
+                </tree>
+                <form string="Journal Item">
+                  <field name="journal_id" options='{"no_open":True}'/>
+                  <field name="move_id" options='{"no_open":True}'/>
+                  <newline/>
+                  <field name="name"/>
+                  <field name="ref"/>
+                  <newline/>
+                  <field name="date"/>
+                  <newline/>
+                  <field name="partner_id" options='{"no_open":True}'/>
+                  <newline/>
+                  <field name="account_id" options='{"no_open":True}'/>
+                  <field name="analytic_account_id" groups="analytic.group_analytic_accounting" options='{"no_open": True}'/>
+                  <newline/>
+                  <field name="debit" sum="Total Debit"/>
+                  <field name="credit" sum="Total Credit"/>
+                </form>
+              </field>
+            </page>
+            <page name="moves" string="Stock move Detailed Operations">
+              <field name="move_line_ids">
+                  <tree editable="bottom" decoration-muted="(state == 'done' and is_locked == True)" decoration-danger="qty_done&gt;product_uom_qty and state!='done'" decoration-success="qty_done==product_uom_qty and state!='done'">
+                      <field name="product_id" required="1" attrs="{'readonly': ['|', ('state', '=', 'done'), ('move_id', '!=', False)]}"/>
+                      <field name="move_id" invisible="1"/>
+                      <field name="in_entire_package" invisible="1"/>
+                      <field name="product_uom_id" force_save="1" attrs="{'readonly': [('state', '!=', 'draft')]}" groups="product.group_uom"/>
+                      <field name="lots_visible" invisible="1"/>
+                      <field name="owner_id" groups="stock.group_tracking_owner"/>
+                      <field name="state" invisible="1"/>
+                      <field name="lot_id" groups="stock.group_production_lot" readonly="1" domain="[('product_id', '=', product_id)]"/>
+                      <field name="lot_name" groups="stock.group_production_lot" readonly="1"/>
+                      <field name="is_initial_demand_editable" invisible="1"/>
+                      <field name="is_locked" invisible="1"/>
+                      <field name="product_uom_qty" invisible="1"/>
+                      <field name="qty_done" readonly="1"/>
+                  </tree>
+              </field>
+            </page>
+            <page name="note" string="Notes">
+              <field name="note" placeholder="Add an internal note here..."/>
+            </page>
+          </notebook>
+        </sheet>
+      </form>
+    </field>
+  </record>
+
+  <record model="ir.ui.view" id="account_asset_view_tree">
+    <field name="name">account.asset.tree</field>
+    <field name="model">account.asset</field>
+    <field name="arch" type="xml">
+      <tree string="Assets" decoration-info="type == 'view'">
+        <field name="name"/>
+        <field name="type" invisible="1"/>
+        <field name="code"/>
+        <field name="diff_purchase_value"/>
+        <field name="depreciation_base" attrs="{'invisible': [('type', '=', 'view')]}" sum="Total depreciation base"/>
+        <field name="value_depreciated" attrs="{'invisible': [('type', '=', 'view')]}" sum="Total value depreciated"/>
+        <field name="value_residual" attrs="{'invisible': [('type', '=', 'view')]}" sum="Total value residual"/>
+        <field name="date_start"/>
+        <field name="date_remove"/>
+        <field name="profile_id"/>
+        <field name="state" attrs="{'invisible': [('type', '=', 'view')]}"/>
+        <field name="company_id" groups="base.group_multi_company"/>
+      </tree>
+    </field>
+  </record>
+
+  <record id="account_asset_view_search" model="ir.ui.view">
+    <field name="name">account.asset.search</field>
+    <field name="model">account.asset</field>
+    <field name="arch" type="xml">
+      <search string="Account Asset">
+        <filter string="Draft" name="draft" domain="[('state', '=', 'draft')]" help="Draft Assets"/>
+        <filter string="Running" name="running" domain="[('state', '=', 'open')]" help="Assets in Running State"/>
+        <filter string="Close" name="close" domain="[('state', '=', 'close')]" help="Assets in Close State"/>
+        <filter string="Removed" name="removed" domain="[('state', '=', 'removed')]" help="Assets which have been removed"/>
+        <filter string="View" name="view" domain="[('type', '=', 'view')]" help="Class Assets"/>
+        <filter string="Normal" name="normal" domain="[('type', '=', 'normal')]" help="Normal Assets"/>
+        <separator orientation="vertical"/>
+        <field name="name" string="Asset"/>
+        <field name="code"/>
+        <field name="date_start"/>
+        <field name="profile_id"/>
+        <field name="partner_id" filter_domain="[('partner_id', 'child_of', self)]"/>
+        <field name="product_id" filter_domain="[('product_id', '=', self)]"/>
+        <field name="categ_id" filter_domain="[('categ_id', 'child_of', raw_value)]"/>
+        <group expand="0" string="Group By...">
+          <filter string="Type" domain="" context="{'group_by': 'type'}"/>
+          <filter string="Profile" domain="" context="{'group_by': 'profile_id'}"/>
+          <filter string="Category" domain="" context="{'group_by': 'category_id'}"/>
+          <filter string="Parent" domain="" context="{'group_by': 'parent_id'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+
+  <record id="account_asset_action" model="ir.actions.act_window">
+    <field name="name">Assets</field>
+    <field name="res_model">account.asset</field>
+    <field name="view_type">form</field>
+    <field name="view_id" ref="account_asset_view_tree"/>
+    <field name="search_view_id" ref="account_asset_view_search"/>
+    <field name="context">{'search_default_normal': 1}</field>
+  </record>
+
+  <act_window id="act_entries_open"
+              name="Journal Items"
+              src_model="account.asset"
+              res_model="account.move.line"
+              domain="['|',('asset_id','in',context.get('active_ids')),('asset_id','=','active_id')]"/>
+
+</odoo>
