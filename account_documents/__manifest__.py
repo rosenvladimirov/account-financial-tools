@@ -3,7 +3,7 @@
 
 {
     'name': "Account documents",
-    'version': '11.0.4.0.0',
+    'version': '12.0.1.0.0',
     'category': 'Accounting',
     "author": "Rosen Vladimirov <vladimirov.rosen@gmail.com>, "
               "BioPrint Ltd., "
