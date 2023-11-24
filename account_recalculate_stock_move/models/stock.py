@@ -72,7 +72,7 @@ class StockMoveLine(models.Model):
 
             if self._context.get('force_valuation_amount') \
                     and self._context.get('force_valuation_amount', 0.0) != 0.0:
-                amount = self._context['force_valuation_amount'] / self.quantity_done * self.qty_done
+                amount = self._context['force_valuation_amount'] / self.qty_done
             else:
                 price_unit = move.price_unit
                 amount = valued_quantity * abs(price_unit)

@@ -241,51 +241,10 @@ class ProductTemplate(models.Model):
                 else:
                     template.account_move_line_ids |= product.account_move_line_ids
 
-    def clear_reservation_full(self):
-        company = self.env.user.company_id.id
-        for product in self.product_variant_ids:
-            moves = self.env['stock.move'].search([('product_id', '=', product.id),
-                                                   ('state', 'in', ('assigned', 'partially_available', 'confirmed'))])
-            if self._uid == SUPERUSER_ID:
-                moves = moves.filtered(lambda r: r.company_id == self.env.user.company_id)
-
-            # first clear all quantity in table for save
-            for warehouse in self.env['stock.warehouse'].search([('company_id', '=', company)]):
-                # get for main warehouse location
-                location = warehouse.lot_stock_id
-                quants = self.env['stock.quant'].sudo()._gather(product, location, strict=False)
-                # get for reception warehouse location
-                location = warehouse.wh_input_stock_loc_id
-                quants |= self.env['stock.quant'].sudo()._gather(product, location, strict=False)
-                # get for quality control location
-                location = warehouse.wh_qc_stock_loc_id
-                quants |= self.env['stock.quant'].sudo()._gather(product, location, strict=False)
-                # get for delivery warehouse location
-                location = warehouse.wh_output_stock_loc_id
-                quants |= self.env['stock.quant'].sudo()._gather(product, location, strict=False)
-                # get for packaging location in warehouse
-                location = warehouse.wh_pack_stock_loc_id
-                quants |= self.env['stock.quant'].sudo()._gather(product, location, strict=False)
-
-                for quant in quants:
-                    try:
-                        with self._cr.savepoint():
-                            self._cr.execute("SELECT 1 FROM stock_quant WHERE id = %s FOR UPDATE NOWAIT", [quant.id],
-                                             log_exceptions=False)
-                            quant.write({
-                                'reserved_quantity': 0,
-                            })
-                    except OperationalError as e:
-                        if e.pgcode == '55P03':  # could not obtain the lock
-                            continue
-                        else:
-                            raise
-            if moves:
-                # _logger.info("UPDATE stock_move_line SET product_uom_qty=0.0, product_qty=0.0, ordered_qty=0.0 WHERE id IN %s" % (tuple(moves.mapped('move_line_ids').ids),))
-                self._cr.execute("UPDATE stock_move_line SET product_uom_qty=0.0, product_qty=0.0 WHERE id IN %s",
-                                 (tuple(moves.mapped('move_line_ids').ids),), log_exceptions=False)
-                for move in moves:
-                    move._do_unreserve()
+    def clear_reservation_full(self, moves):
+        if moves.mapped('move_line_ids'):
+            self._cr.execute("UPDATE stock_move_line SET product_uom_qty=0.0, product_qty=0.0 WHERE id IN %s",
+                             (tuple(moves.mapped('move_line_ids').ids),), log_exceptions=False)
 
     @api.multi
     @job
@@ -294,6 +253,7 @@ class ProductTemplate(models.Model):
             product.clear_reservation()
 
     def clear_reservation(self):
+        clear_reservation_full = self._context.get('clear_reservation_full', False)
         company = self.env.user.company_id.id
         for product in self.product_variant_ids:
             # moves = self.env['stock.move'].search([('product_id', '=', product.id), ('state', '=', 'done')])
@@ -347,8 +307,13 @@ class ProductTemplate(models.Model):
 
             moves_reservation = self.env['stock.move'].search(
                 [('product_id', '=', product.id), ('state', 'in', ('assigned', 'partially_available', 'confirmed'))])
+
             if self._uid == SUPERUSER_ID:
                 moves_reservation = moves_reservation.filtered(lambda r: r.company_id == self.env.user.company_id)
+
+            if clear_reservation_full:
+                self.clear_reservation_full(self.env['stock.move'].search([('product_id', '=', product.id)]))
+
             # moves_reservation_try = self.env['stock.move.line']
             for move in moves_reservation.sorted(lambda r: r.date):
                 for line in move.move_line_ids:
@@ -407,7 +372,7 @@ class ProductTemplate(models.Model):
 
     # @profile('/tmp/prof.profile')
     @api.multi
-    @job
+    @job(default_channel='root.split')
     def server_rebuild_action(self):
         for product in self:
             product.rebuild_moves()
@@ -418,9 +383,14 @@ class ProductTemplate(models.Model):
     def _post_rebuild_moves(self, product, move, date_move):
         return
 
+    def _pre_product_calculate(self, product):
+        return
+
     def rebuild_moves(self):
         company = self.env.user.company_id.id
         for product in self.product_variant_ids:
+            self._pre_product_calculate(product)
+
             moves = self.env['stock.move'].search([('product_id', '=', product.id), ('state', '=', 'done')])
             if self._uid == SUPERUSER_ID:
                 moves = moves.filtered(lambda r: r.company_id == self.env.user.company_id)
@@ -530,6 +500,8 @@ class ProductTemplate(models.Model):
                 self._pre_rebuild_moves(product, move, date_move)
 
                 correction_value = move._run_valuation(move.quantity_done)
+                _logger.info(
+                    "VALUE %s = price %s * quantity %s" % (correction_value, move.price_unit, move.quantity_done))
                 for move_line in move.move_line_ids.filtered(
                         lambda r: float_compare(r.qty_done, 0, precision_rounding=r.product_uom_id.rounding) > 0):
                     move_line._action_done()
@@ -544,7 +516,9 @@ class ProductTemplate(models.Model):
                     move.write({'date': move.inventory_id.accounting_date or move.inventory_id.date,
                                 'accounting_date': move.inventory_id.accounting_date or move.inventory_id.date})
                     move.move_line_ids.write({'date': move.inventory_id.accounting_date or move.inventory_id.date})
-                move.with_context(dict(self._context, force_valuation_amount=correction_value, force_date=move.date,
+                # move.with_context(dict(self._context, force_valuation_amount=correction_value, force_date=move.date,
+                #                        rebuld_try=True, force_re_calculate=True)).rebuild_account_move()
+                move.with_context(dict(self._context, force_date=move.date,
                                        rebuld_try=True, force_re_calculate=True)).rebuild_account_move()
                 current_landed_cost = move_landed_cost.get(move, False)
                 # _logger.info("CURRENT LANDED COST %s" % current_landed_cost)
